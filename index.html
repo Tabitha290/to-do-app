@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple To-DO App</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="auth-box" class="box">
+<h2 id="auth-title">Log In</h2>
+<p id="error-msg" class="error hidden"></p>
+
+<form id="auth-form">
+    <input type="email" id="email" placeholder="Email" required>
+    <input type="password" id="password" placeholder="Password" required>
+    <button type="submit" id="auth-btn">Log In</button>
+</form>
+
+<p class="small">
+    <span id="switch-text">No account?</span>
+    <a href="#" id="switch-link">Sign Up</a>
+</p>
+</div>
+
+<div id="app-box" class="container">
+    <header>
+        <strong>My To-DO Lists</strong>
+        <button id="logout-btn" class="gray">Log Out</button>
+    </header>
+    <div class="grid">
+        <div class="box">
+            <h3>Lists</h3>
+            <form id="list-form" class="row">
+                <input type="text" id="list-input" placeholder="New list name" required>
+                <button type="submit">Add</button>
+            </form>
+            <ul id="lists">
+                <li class="active">Groceries(2 open)</li>
+                <li>Work(1 open)</li>
+            </ul>
+        </div>
+
+        <div class="box">
+            <div class="row space-between">
+                <div>
+                    <h3 id="list-title">Groceries</h3>
+                    <small id="open-count">2 items open</small>
+                </div>
+                <div>
+                    <button id="rename-btn" class="gray">Rename</button>
+                    <button id="delete-list-btn" class="red">Delete</button>
+                </div>
+            </div>
+
+            <form id="task-form" class="row">
+                <input type="text" id="task-input" placeholder="New task name" required>
+                <button type="submit">Add</button>
+            </form>
+
+            <ul id="tasks">
+                <li>
+                  <label> <input type="checkbox"/>Buy milk</label> 
+                <div>
+                    <button class="small-btn">Edit</button>
+                    <button class="small-btn red">X</button>
+                </div>
+                </li>
+                <li class="done">
+                   <label><input type="checkbox" checked/>Pay bills</label>
+                <div>
+                    <button class="small-btn">Edit</button>
+                    <button class="small-btn red">X</button>
+                </div>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+</div>
+    <script src="https://unpkg.com/@supabase/supabase-js@2.0.0/dist/umd/supabase.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

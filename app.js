@@ -8,23 +8,50 @@ let isSignUp = false;
 let currentUser = null;
 let lists = [];
 let activeListId = null;
+let currentFilter = "all";
+let editingTaskId = null;
 
 const authBox = document.getElementById("auth-box");
 const appBox = document.getElementById("app-box");
 const authForm = document.getElementById("auth-form");
 const authTitle = document.getElementById("auth-title");
+const authDesc = document.getElementById("auth-desc");
 const authBtn = document.getElementById("auth-btn");
 const switchText = document.getElementById("switch-text");
 const switchLink = document.getElementById("switch-link");
 const errorMsg = document.getElementById("error-msg");
 
+const todayLabel = document.getElementById("today-label");
+const userEmailEl = document.getElementById("user-email");
+const listsCountEl = document.getElementById("lists-count");
 const listsEl = document.getElementById("lists");
 const tasksEl = document.getElementById("tasks");
 const listTitleEl = document.getElementById("list-title");
 const openCountEl = document.getElementById("open-count");
+const listActionsEl = document.getElementById("list-actions");
+const progressTrackEl = document.querySelector(".progress-track");
+const progressFillEl = document.getElementById("progress-fill");
+const sheetToolbarEl = document.querySelector(".sheet-toolbar");
+const taskFormEl = document.getElementById("task-form");
+
+// Modal elements
+const modalBackdrop = document.getElementById("modal-backdrop");
+const modalTitle = document.getElementById("modal-title");
+const modalMessage = document.getElementById("modal-message");
+const modalForm = document.getElementById("modal-form");
+const modalInput = document.getElementById("modal-input");
+const modalCancel = document.getElementById("modal-cancel");
+const modalConfirm = document.getElementById("modal-confirm");
+
+let modalResolve = null;
 
 // --- 3. CHECK IF USER IS ALREADY LOGGED IN ---
 async function init() {
+  todayLabel.textContent = new Date()
+    .toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+    .toUpperCase()
+    .replace(",", " ·");
+
   const { data: { session } } = await db.auth.getSession();
   currentUser = session ? session.user : null;
   updateScreen();
@@ -36,7 +63,10 @@ switchLink.addEventListener("click", (e) => {
   isSignUp = !isSignUp;
   errorMsg.classList.add("hidden");
 
-  authTitle.textContent = isSignUp ? "Sign Up" : "Log In";
+  authTitle.textContent = isSignUp ? "Create Account" : "Log In";
+  authDesc.textContent = isSignUp
+    ? "Set up your MADD. AIM ledger to keep lists synced."
+    : "Sign in to open your lists and daily targets.";
   authBtn.textContent = isSignUp ? "Create Account" : "Log In";
   switchText.textContent = isSignUp ? "Already have an account?" : "No account?";
   switchLink.textContent = isSignUp ? "Log In" : "Sign Up";
@@ -78,6 +108,7 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
   currentUser = null;
   lists = [];
   activeListId = null;
+  editingTaskId = null;
   updateScreen();
 });
 
@@ -90,12 +121,76 @@ async function updateScreen() {
   if (currentUser) {
     authBox.classList.add("hidden");
     appBox.classList.remove("hidden");
+    userEmailEl.textContent = currentUser.email || "";
     await loadData();
   } else {
     authBox.classList.remove("hidden");
     appBox.classList.add("hidden");
+    userEmailEl.textContent = "";
   }
 }
+
+// --- CUSTOM MODAL HELPERS ---
+function openDialog({ title, message = "", defaultValue = null, confirmLabel = "Confirm", danger = false }) {
+  modalTitle.textContent = title;
+  if (message) {
+    modalMessage.textContent = message;
+    modalMessage.classList.remove("hidden");
+  } else {
+    modalMessage.classList.add("hidden");
+  }
+
+  if (defaultValue !== null) {
+    modalInput.value = defaultValue;
+    modalInput.classList.remove("hidden");
+  } else {
+    modalInput.classList.add("hidden");
+  }
+
+  modalConfirm.textContent = confirmLabel;
+  modalConfirm.className = danger ? "btn btn-danger" : "btn btn-primary";
+  modalBackdrop.classList.remove("hidden");
+
+  if (defaultValue !== null) {
+    setTimeout(() => {
+      modalInput.focus();
+      modalInput.select();
+    }, 0);
+  } else {
+    setTimeout(() => modalConfirm.focus(), 0);
+  }
+
+  return new Promise((resolve) => {
+    modalResolve = resolve;
+  });
+}
+
+function closeDialog(result) {
+  modalBackdrop.classList.add("hidden");
+  if (modalResolve) {
+    modalResolve(result);
+    modalResolve = null;
+  }
+}
+
+modalForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!modalInput.classList.contains("hidden")) {
+    closeDialog(modalInput.value.trim() || null);
+  } else {
+    closeDialog(true);
+  }
+});
+
+modalCancel.addEventListener("click", () => closeDialog(null));
+modalBackdrop.addEventListener("click", (e) => {
+  if (e.target === modalBackdrop) closeDialog(null);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !modalBackdrop.classList.contains("hidden")) {
+    closeDialog(null);
+  }
+});
 
 // --- 6. LOAD LISTS & TASKS FROM SUPABASE ---
 async function loadData() {
@@ -133,9 +228,14 @@ document.getElementById("rename-btn").addEventListener("click", async () => {
   const list = getActiveList();
   if (!list) return;
 
-  const newName = prompt("Enter new list name:", list.name);
-  if (newName && newName.trim()) {
-    await db.from("lists").update({ name: newName.trim() }).eq("id", list.id);
+  const newName = await openDialog({
+    title: "Rename List",
+    defaultValue: list.name,
+    confirmLabel: "Save Name"
+  });
+
+  if (newName && newName !== list.name) {
+    await db.from("lists").update({ name: newName }).eq("id", list.id);
     await loadData();
   }
 });
@@ -144,14 +244,33 @@ document.getElementById("delete-list-btn").addEventListener("click", async () =>
   const list = getActiveList();
   if (!list) return;
 
-  if (confirm(`Delete "${list.name}" and all its tasks?`)) {
+  const confirmed = await openDialog({
+    title: "Delete List",
+    message: `Remove "${list.name}" and all ${list.tasks.length} task${list.tasks.length === 1 ? "" : "s"}? This cannot be undone.`,
+    confirmLabel: "Delete List",
+    danger: true
+  });
+
+  if (confirmed) {
     await db.from("lists").delete().eq("id", list.id);
     await loadData();
   }
 });
 
-// --- 8. TASK ACTIONS ---
-document.getElementById("task-form").addEventListener("submit", async (e) => {
+// --- 8. TASK ACTIONS & FILTERS ---
+document.querySelectorAll(".filter-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    currentFilter = tab.dataset.filter;
+    document.querySelectorAll(".filter-tab").forEach((t) => {
+      const isActive = t === tab;
+      t.classList.toggle("active", isActive);
+      t.setAttribute("aria-selected", String(isActive));
+    });
+    render();
+  });
+});
+
+taskFormEl.addEventListener("submit", async (e) => {
   e.preventDefault();
   const list = getActiveList();
   const input = document.getElementById("task-input");
@@ -168,11 +287,14 @@ async function toggleTask(task) {
   await loadData();
 }
 
-async function editTask(task) {
-  const newText = prompt("Edit task:", task.text);
-  if (newText && newText.trim()) {
-    await db.from("tasks").update({ text: newText.trim() }).eq("id", task.id);
+async function saveTaskEdit(task, newText) {
+  const trimmed = newText.trim();
+  editingTaskId = null;
+  if (trimmed && trimmed !== task.text) {
+    await db.from("tasks").update({ text: trimmed }).eq("id", task.id);
     await loadData();
+  } else {
+    render();
   }
 }
 
@@ -187,56 +309,167 @@ function getActiveList() {
 }
 
 function render() {
+  listsCountEl.textContent = String(lists.length);
   listsEl.innerHTML = "";
-  lists.forEach((list) => {
-    const openTasks = list.tasks.filter((t) => !t.done).length;
-    const li = document.createElement("li");
-    li.textContent = `${list.name} (${openTasks} open)`;
-    if (list.id === activeListId) li.classList.add("active");
 
-    li.addEventListener("click", () => {
-      activeListId = list.id;
-      render();
+  if (lists.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "empty-state";
+    empty.style.cursor = "default";
+    empty.textContent = "No lists yet. Create one above.";
+    listsEl.appendChild(empty);
+  } else {
+    lists.forEach((list) => {
+      const openTasks = list.tasks.filter((t) => !t.done).length;
+      const li = document.createElement("li");
+      if (list.id === activeListId) li.classList.add("active");
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "list-item-name";
+      nameSpan.textContent = list.name;
+
+      const badge = document.createElement("span");
+      badge.className = "list-item-badge";
+      badge.textContent = String(openTasks);
+      badge.title = `${openTasks} open`;
+
+      li.append(nameSpan, badge);
+      li.addEventListener("click", () => {
+        activeListId = list.id;
+        editingTaskId = null;
+        render();
+      });
+      listsEl.appendChild(li);
     });
-    listsEl.appendChild(li);
-  });
+  }
 
   const activeList = getActiveList();
   tasksEl.innerHTML = "";
 
+  const hasList = Boolean(activeList);
+  listActionsEl.classList.toggle("hidden", !hasList);
+  progressTrackEl.classList.toggle("hidden", !hasList);
+  sheetToolbarEl.classList.toggle("hidden", !hasList);
+  taskFormEl.classList.toggle("hidden", !hasList);
+
   if (!activeList) {
     listTitleEl.textContent = "No list selected";
     openCountEl.textContent = "Create a list on the left to start";
+    progressFillEl.style.width = "0%";
     return;
   }
 
+  const totalCount = activeList.tasks.length;
   const openCount = activeList.tasks.filter((t) => !t.done).length;
-  listTitleEl.textContent = activeList.name;
-  openCountEl.textContent = `${openCount} item${openCount === 1 ? "" : "s"} open`;
+  const doneCount = totalCount - openCount;
+  const pct = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
 
-  activeList.tasks.forEach((task) => {
+  listTitleEl.textContent = activeList.name;
+  openCountEl.textContent = `${openCount} open · ${doneCount} done`;
+  progressFillEl.style.width = `${pct}%`;
+
+  const visibleTasks = activeList.tasks.filter((task) => {
+    if (currentFilter === "open") return !task.done;
+    if (currentFilter === "done") return task.done;
+    return true;
+  });
+
+  if (visibleTasks.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "empty-state";
+    const title = document.createElement("span");
+    title.className = "empty-state-title";
+    title.textContent = totalCount === 0 ? "Clean slate" : "Nothing here";
+
+    const sub = document.createElement("span");
+    sub.textContent =
+      totalCount === 0
+        ? "Add your first task above to get moving."
+        : `No ${currentFilter} tasks in "${activeList.name}".`;
+
+    empty.append(title, sub);
+    tasksEl.appendChild(empty);
+    return;
+  }
+
+  visibleTasks.forEach((task) => {
     const li = document.createElement("li");
+    li.className = "task-row";
     if (task.done) li.classList.add("done");
 
+    if (editingTaskId === task.id) {
+      const editForm = document.createElement("form");
+      editForm.className = "task-edit-form";
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.value = task.text;
+      input.required = true;
+
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "submit";
+      saveBtn.className = "btn btn-primary btn-sm";
+      saveBtn.textContent = "Save";
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn btn-outline btn-sm";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.addEventListener("click", () => {
+        editingTaskId = null;
+        render();
+      });
+
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          editingTaskId = null;
+          render();
+        }
+      });
+
+      editForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        saveTaskEdit(task, input.value);
+      });
+
+      editForm.append(input, saveBtn, cancelBtn);
+      li.appendChild(editForm);
+      tasksEl.appendChild(li);
+      setTimeout(() => input.focus(), 0);
+      return;
+    }
+
     const label = document.createElement("label");
+    label.className = "task-label";
+
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
+    checkbox.className = "task-checkbox";
     checkbox.checked = task.done;
     checkbox.addEventListener("change", () => toggleTask(task));
 
-    label.appendChild(checkbox);
-    label.append(" " + task.text);
+    const textSpan = document.createElement("span");
+    textSpan.className = "task-text";
+    textSpan.textContent = task.text;
+
+    label.append(checkbox, textSpan);
 
     const actions = document.createElement("div");
+    actions.className = "task-actions";
 
     const editBtn = document.createElement("button");
+    editBtn.type = "button";
     editBtn.textContent = "Edit";
-    editBtn.className = "small-btn";
-    editBtn.addEventListener("click", () => editTask(task));
+    editBtn.className = "btn btn-outline btn-sm";
+    editBtn.addEventListener("click", () => {
+      editingTaskId = task.id;
+      render();
+    });
 
     const delBtn = document.createElement("button");
-    delBtn.textContent = "X";
-    delBtn.className = "small-btn red";
+    delBtn.type = "button";
+    delBtn.textContent = "Delete";
+    delBtn.className = "btn btn-danger-outline btn-sm";
     delBtn.addEventListener("click", () => deleteTask(task));
 
     actions.append(editBtn, delBtn);

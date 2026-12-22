@@ -1,24 +1,30 @@
-# Multi-User To-Do List Web Application
+# MADD. AIM — Task Ledger
 
-A clean, responsive, multi-user to-do list web application that allows users to securely sign up, log in, manage multiple named task lists, and track open vs. completed items across devices.
+A multi-user to-do list web application styled with a **Tactile Paper & Ink** aesthetic and backed by **Supabase** for authentication and persistent storage.
 
-## Features Built
-- **User Authentication:** Sign up, log in, log out, session persistence across page refreshes, and clear validation/error messages.
-- **Strict Data Isolation:** Powered by database Row-Level Security (RLS) so each user can only view, create, edit, or delete their own lists and tasks.
-- **List Management:** Create named lists, rename existing lists, view live counts of open items per list, and delete lists with a confirmation prompt.
-- **Task Management:** Add tasks, edit task text, mark tasks as done/open with distinct visual styling, and delete tasks.
-- **Responsive Design:** Adapts cleanly across mobile phones and desktop screens.
+## Features
+- **Authentication:** Sign up, log in, log out, and persistent sessions via Supabase Auth.
+- **Data Isolation:** Row-Level Security (RLS) ensures each user only accesses their own lists and tasks.
+- **List Management:** Create lists, rename or delete lists via custom in-page modals, and track open item counts.
+- **Task Management:** Add tasks, toggle completion with clear visual checkmarks, edit tasks inline (`Enter` to save, `Esc` to cancel), filter by **All / Open / Done**, and track list completion progress.
+- **Responsive Design:** Adapts cleanly across desktop and mobile screens.
 
-## Tech Stack & Hosting
+## Tech Stack
 - **Frontend:** HTML5, CSS3, Vanilla JavaScript
-- **Backend & Database:** Supabase (PostgreSQL Database + Supabase Auth + Row-Level Security)
-- **Hosting:** Netlify
+- **Backend & Auth:** Supabase (PostgreSQL + Auth + Row-Level Security)
+- **Hosting:** Vercel
 
-## How to Run Locally
+## Run Locally
 1. Clone or download this repository.
-2. Open the project folder in a code editor (such as VS Code).
-3. Launch `index.html` using a local development server (e.g., the VS Code **Live Server** extension) or open `index.html` directly in a web browser.
+2. Start a local static server in the project directory:
+   ```bash
+   python -m http.server 8000
+   ```
+   Or open `index.html` with the **Live Server** extension in VS Code.
+3. Visit `http://localhost:8000` in your browser.
 
-## Known Issues & Limitations
-- Uses standard browser `prompt()` and `confirm()` dialogs for renaming items and confirming list deletions rather than custom HTML modals.
-- Requires an active internet connection to communicate with the Supabase backend.
+## Deploy to Vercel
+```bash
+vercel --prod
+```
+Or connect the repository in the Vercel dashboard with the root directory set to the project folder (no build command or output directory override needed for static files).
